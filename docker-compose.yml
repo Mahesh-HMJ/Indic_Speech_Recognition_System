@@ -1,0 +1,64 @@
+version: '3.8'
+
+services:
+  asr-api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: indic-asr-api
+    ports:
+      - "8000:8000"
+    environment:
+      - WHISPER_MODEL=${WHISPER_MODEL:-base}
+      - DEVICE=cuda
+      - CUDA_VISIBLE_DEVICES=0
+      - WANDB_API_KEY=${WANDB_API_KEY}
+      - PYTHONUNBUFFERED=1
+    volumes:
+      - ./models:/app/models
+      - ./data:/app/data
+      - ./checkpoints:/app/checkpoints
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+    restart: unless-stopped
+
+  # Optional: Jupyter notebook for experimentation
+  notebook:
+    image: pytorch/pytorch:2.1.0-cuda12.1-runtime-ubuntu22.04
+    container_name: indic-asr-notebook
+    ports:
+      - "8888:8888"
+    volumes:
+      - ./notebooks:/workspace
+      - ./models:/workspace/models
+      - ./data:/workspace/data
+    environment:
+      - CUDA_VISIBLE_DEVICES=0
+    command: >
+      bash -c "pip install jupyter && 
+               jupyter notebook --ip=0.0.0.0 
+               --allow-root --no-browser
+               --NotebookApp.token='' 
+               --NotebookApp.password=''"
+    profiles:
+      - debug
+
+volumes:
+  models:
+  data:
+  checkpoints:
+
+networks:
+  default:
+    name: indic-asr-network
